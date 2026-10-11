@@ -8,6 +8,13 @@ import { PropsScene } from "./ReactExplainer/PropsScene";
 import { ReactExplainer } from "./ReactExplainer/ReactExplainer";
 import { StateScene } from "./ReactExplainer/StateScene";
 import { VirtualDomScene } from "./ReactExplainer/VirtualDomScene";
+import { ComponentsScene as MinimalComponentsScene } from "./ReactExplainerMinimal/ComponentsScene";
+import { HookScene as MinimalHookScene } from "./ReactExplainerMinimal/HookScene";
+import { OutroScene as MinimalOutroScene } from "./ReactExplainerMinimal/OutroScene";
+import { PropsScene as MinimalPropsScene } from "./ReactExplainerMinimal/PropsScene";
+import { ReactExplainerMinimal } from "./ReactExplainerMinimal/ReactExplainerMinimal";
+import { StateScene as MinimalStateScene } from "./ReactExplainerMinimal/StateScene";
+import { VirtualDomScene as MinimalVirtualDomScene } from "./ReactExplainerMinimal/VirtualDomScene";
 import { Logo } from "./HelloWorld/Logo";
 import { Title } from "./HelloWorld/Title";
 
@@ -123,6 +130,70 @@ export const RemotionRoot: React.FC = () => {
         <Composition
           id="ReactExplainer-Outro"
           component={OutroScene}
+          durationInFrames={150}
+          fps={30}
+          width={1920}
+          height={1080}
+          defaultProps={{ background: true }}
+        />
+      </Folder>
+      <Composition
+        id="ReactExplainerMinimal"
+        component={ReactExplainerMinimal}
+        durationInFrames={900}
+        fps={30}
+        width={1920}
+        height={1080}
+      />
+      <Folder name="ReactExplainerMinimal-Scenes">
+        <Composition
+          id="ReactExplainerMinimal-Hook"
+          component={MinimalHookScene}
+          durationInFrames={105}
+          fps={30}
+          width={1920}
+          height={1080}
+          defaultProps={{ background: true }}
+        />
+        <Composition
+          id="ReactExplainerMinimal-Components"
+          component={MinimalComponentsScene}
+          durationInFrames={195}
+          fps={30}
+          width={1920}
+          height={1080}
+          defaultProps={{ background: true }}
+        />
+        <Composition
+          id="ReactExplainerMinimal-Props"
+          component={MinimalPropsScene}
+          durationInFrames={165}
+          fps={30}
+          width={1920}
+          height={1080}
+          defaultProps={{ background: true }}
+        />
+        <Composition
+          id="ReactExplainerMinimal-State"
+          component={MinimalStateScene}
+          durationInFrames={165}
+          fps={30}
+          width={1920}
+          height={1080}
+          defaultProps={{ background: true }}
+        />
+        <Composition
+          id="ReactExplainerMinimal-VirtualDom"
+          component={MinimalVirtualDomScene}
+          durationInFrames={195}
+          fps={30}
+          width={1920}
+          height={1080}
+          defaultProps={{ background: true }}
+        />
+        <Composition
+          id="ReactExplainerMinimal-Outro"
+          component={MinimalOutroScene}
           durationInFrames={150}
           fps={30}
           width={1920}
