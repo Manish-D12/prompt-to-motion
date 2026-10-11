@@ -5,3 +5,7 @@ dist
 
 # Ignore the output video from Git but not videos you import into src/.
 out
+
+# Agent tooling: the skill source mirror and per-user Claude settings
+.agents/
+.claude/settings.local.json
