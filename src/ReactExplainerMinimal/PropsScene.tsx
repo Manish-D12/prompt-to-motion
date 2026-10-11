@@ -1,97 +1,134 @@
 import React from "react";
-import { interpolate, useCurrentFrame } from "remotion";
+import { interpolate, interpolateColors, useCurrentFrame } from "remotion";
+import { GlowBox, boxIn } from "./GlowBox";
 import { SceneFrame, SceneTitle } from "./Layout";
 import {
+  BOX_FILL,
   COLORS,
   EASE_IN_OUT,
   HAIRLINE,
   INTER,
   MONO,
-  SCENE_DURATIONS,
+  SCENES,
   STROKE,
   TRACKING,
   clamp,
   drawOn,
   fadeUp,
   progress,
-  roundedRectPath,
 } from "./theme";
 
 // Timing (local frames)
-const DURATION = SCENE_DURATIONS.props;
-const TITLE = 8;
-const CARD_DRAW = 14;
-const TREE_IN = 20;
-const PROPS_IN = 26;
-const PATHS_DRAW = 34;
-const FLIGHT_START = 52;
-const FLIGHT_GAP = 24;
+const DURATION = SCENES.props.duration;
+const TITLE = 10;
+const CARD_IN = 24;
+const TREE_IN = 34;
+const PILLS_IN = 40;
+const PATHS_DRAW = 54;
 const FLIGHT_DURATION = 24;
-const LIKES_COUNT = 18;
-const TREE_DOT_START = 40;
-const TREE_DOT_PERIOD = 48;
+const UNACCENT = 6; // frames for a docked pill to hand the accent back
+const UNDOCK = 10; // frames for a replaced pill to fade out
+const COUNT_DURATION = 18;
+const SECOND_EXAMPLE_NOTE = 176;
+const TREE_DOT_START = 50;
+const TREE_DOT_PERIOD = 60;
+
+type PropKey = "title" | "author" | "likes";
+type Flight = { prop: PropKey; value: string; appear: number; fly: number };
+// First example fills the card; the second sends new values into the same card.
+const FLIGHTS: Flight[] = [
+  { prop: "title", value: '"Hello"', appear: PILLS_IN, fly: 72 },
+  { prop: "author", value: '"Ada"', appear: PILLS_IN + 5, fly: 98 },
+  { prop: "likes", value: "{42}", appear: PILLS_IN + 10, fly: 124 },
+  { prop: "title", value: '"World"', appear: 166, fly: 190 },
+  { prop: "likes", value: "{128}", appear: 172, fly: 214 },
+];
 
 // Layout
-const CARD = { x: 640, y: 390, w: 520, h: 300 };
-const PROP_X = 1400;
+const CARD = { x: 600, y: 380, w: 580, h: 320 };
+const PILL_H = 42;
+const PILL_CHAR_W = 12; // JetBrains Mono at 20px
+const PILL_REST_X = 1580;
+const DOCK_INSET = 24;
 const TREE = { x: 128, y: 720, gap: 64 };
-const LIKES = 42;
-
-type Prop = { name: string; value: string; y: number; rowY: number };
-const PROPS: Prop[] = [
-  { name: "title", value: '"Hello"', y: 450, rowY: 84 },
-  { name: "author", value: '"Ada"', y: 540, rowY: 160 },
-  { name: "likes", value: "{42}", y: 630, rowY: 236 },
-];
-const landFrame = (i: number) => FLIGHT_START + i * FLIGHT_GAP + FLIGHT_DURATION;
-
-// Cubic hairline from a prop to its row on the card's right edge
-const pathPoints = (p: Prop) => {
-  const from = [PROP_X - 20, p.y] as const;
-  const to = [CARD.x + CARD.w + 6, CARD.y + p.rowY] as const;
-  const c1 = [from[0] - 110, from[1]] as const;
-  const c2 = [to[0] + 150, to[1]] as const;
-  return { from, c1, c2, to };
+const ROWS: Record<PropKey, { restY: number; rowY: number }> = {
+  title: { restY: 450, rowY: 80 },
+  author: { restY: 540, rowY: 165 },
+  likes: { restY: 630, rowY: 250 },
 };
-const cubicAt = (p: Prop, t: number) => {
-  const { from, c1, c2, to } = pathPoints(p);
+const PROP_KEYS = Object.keys(ROWS) as PropKey[];
+
+const land = (f: Flight) => f.fly + FLIGHT_DURATION;
+/** The next pill for the same prop, which replaces this one */
+const replacement = (f: Flight) => FLIGHTS.find((g) => g.prop === f.prop && g.fly > f.fly);
+const flightsFor = (prop: PropKey) => FLIGHTS.filter((f) => f.prop === prop);
+const pillWidth = (f: Flight) => (f.prop.length + 1 + f.value.length) * PILL_CHAR_W + 36;
+const stripQuotes = (v: string) => v.replace(/^"|"$/g, "");
+
+type Pt = readonly [number, number];
+const cubic = (a: Pt, b: Pt, c: Pt, d: Pt, t: number): Pt => {
   const u = 1 - t;
-  const a = u * u * u;
-  const b = 3 * u * u * t;
-  const c = 3 * u * t * t;
-  const d = t * t * t;
-  return [a * from[0] + b * c1[0] + c * c2[0] + d * to[0], a * from[1] + b * c1[1] + c * c2[1] + d * to[1]];
+  return [
+    u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0],
+    u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1],
+  ];
+};
+
+/** The pill's centre follows this curve and ends docked inside the card */
+const flightPath = (f: Flight) => {
+  const w = pillWidth(f);
+  const rest: Pt = [PILL_REST_X, ROWS[f.prop].restY];
+  const dock: Pt = [CARD.x + CARD.w - DOCK_INSET - w / 2, CARD.y + ROWS[f.prop].rowY];
+  return [rest, [rest[0] - 260, rest[1]], [dock[0] + 300, dock[1]], dock] as const;
+};
+
+/** Visible hairline: from the resting pill to the card edge */
+const hairline = (prop: PropKey) => {
+  const w = pillWidth(flightsFor(prop)[0]);
+  const from: Pt = [PILL_REST_X - w / 2 - 12, ROWS[prop].restY];
+  const to: Pt = [CARD.x + CARD.w, CARD.y + ROWS[prop].rowY];
+  return `M ${from[0]} ${from[1]} C ${from[0] - 140} ${from[1]}, ${to[0] + 160} ${to[1]}, ${to[0]} ${to[1]}`;
+};
+
+/** Row text that fades in when its pill docks and out when it's replaced */
+const rowVisibility = (frame: number, f: Flight) => {
+  const next = replacement(f);
+  const inP = progress(frame, land(f) - 2, 24);
+  const out = next ? 1 - progress(frame, land(next) - 4, 12) : 1;
+  return { inP, out };
 };
 
 const TREE_NODES = ["App", "Feed", "Card"];
 
 export const PropsScene: React.FC<{ readonly background?: boolean }> = ({ background }) => {
   const frame = useCurrentFrame();
+  const card = boxIn(frame, CARD_IN, 34);
+  const [likes1, likes2] = flightsFor("likes");
   const likes = Math.round(
-    interpolate(frame, [landFrame(2), landFrame(2) + LIKES_COUNT], [0, LIKES], { ...clamp, easing: EASE_IN_OUT }),
+    interpolate(
+      frame,
+      [land(likes1), land(likes1) + COUNT_DURATION, land(likes2), land(likes2) + COUNT_DURATION],
+      [0, 42, 42, 128],
+      { ...clamp, easing: EASE_IN_OUT },
+    ),
   );
-  const row = (i: number) => progress(frame, landFrame(i) - 2, 22);
-  const placeholder = (i: number) => 1 - progress(frame, landFrame(i) - 4, 10);
+  const placeholder = (prop: PropKey) => 1 - progress(frame, land(flightsFor(prop)[0]) - 4, 10);
 
   return (
     <SceneFrame duration={DURATION} background={background}>
       <SceneTitle index="02" label="Props" heading="Props pass data down" start={TITLE} />
 
-      {/* Hairline paths */}
-      <svg width={1920} height={1080} style={{ position: "absolute" }}>
-        {PROPS.map((p, i) => {
-          const { from, c1, c2, to } = pathPoints(p);
-          return (
-            <path
-              key={p.name}
-              d={`M ${from[0]} ${from[1]} C ${c1[0]} ${c1[1]}, ${c2[0]} ${c2[1]}, ${to[0]} ${to[1]}`}
-              fill="none"
-              stroke={COLORS.line}
-              strokeWidth={HAIRLINE}
-              {...drawOn(progress(frame, PATHS_DRAW + i * 5, 30, EASE_IN_OUT))}
-            />
-          );
-        })}
+      <svg width={1920} height={1080} style={{ position: "absolute", left: 0, top: 0 }}>
+        {PROP_KEYS.map((prop, i) => (
+          <path
+            key={prop}
+            d={hairline(prop)}
+            fill="none"
+            stroke={COLORS.line}
+            strokeWidth={HAIRLINE}
+            {...drawOn(progress(frame, PATHS_DRAW + i * 6, 34, EASE_IN_OUT))}
+          />
+        ))}
 
         {/* Tiny component tree */}
         {TREE_NODES.slice(0, -1).map((_, i) => (
@@ -103,19 +140,21 @@ export const PropsScene: React.FC<{ readonly background?: boolean }> = ({ backgr
             y2={TREE.y + (i + 1) * TREE.gap - 8}
             stroke={COLORS.line}
             strokeWidth={STROKE}
-            {...drawOn(progress(frame, TREE_IN + 6 + i * 5, 20, EASE_IN_OUT))}
+            {...drawOn(progress(frame, TREE_IN + 6 + i * 6, 24, EASE_IN_OUT))}
           />
         ))}
         {TREE_NODES.map((n, i) => (
-          <circle
+          <rect
             key={n}
-            cx={TREE.x}
-            cy={TREE.y + i * TREE.gap}
-            r={5}
+            x={TREE.x - 5}
+            y={TREE.y + i * TREE.gap - 5}
+            width={10}
+            height={10}
+            rx={2.5}
             fill="none"
             stroke={COLORS.gray}
             strokeWidth={STROKE}
-            {...drawOn(progress(frame, TREE_IN + i * 5, 18))}
+            {...drawOn(progress(frame, TREE_IN + i * 6, 20))}
           />
         ))}
         {frame >= TREE_DOT_START &&
@@ -142,7 +181,7 @@ export const PropsScene: React.FC<{ readonly background?: boolean }> = ({ backgr
             fontFamily: MONO,
             fontSize: 18,
             color: COLORS.gray,
-            ...fadeUp(frame, TREE_IN + i * 5 + 4, 22, 6),
+            ...fadeUp(frame, TREE_IN + i * 6 + 4, 24, 6),
           }}
         >
           {`<${n}>`}
@@ -150,120 +189,148 @@ export const PropsScene: React.FC<{ readonly background?: boolean }> = ({ backgr
       ))}
 
       {/* Card */}
-      <div style={{ position: "absolute", left: CARD.x, top: CARD.y, width: CARD.w, height: CARD.h }}>
-        <svg width={CARD.w} height={CARD.h} style={{ position: "absolute", overflow: "visible" }}>
-          <path
-            d={roundedRectPath(CARD.w, CARD.h)}
-            fill="none"
-            stroke={COLORS.text}
-            strokeWidth={STROKE}
-            {...drawOn(progress(frame, CARD_DRAW, 32, EASE_IN_OUT))}
-          />
-          {PROPS.map((p, i) => (
+      <GlowBox
+        width={CARD.w}
+        height={CARD.h}
+        draw={card.draw}
+        glow={card.glow}
+        fill={BOX_FILL}
+        label="<Card />"
+        ticks
+        style={{ left: CARD.x, top: CARD.y }}
+      >
+        <svg width={CARD.w} height={CARD.h} style={{ position: "absolute", left: 0, top: 0 }}>
+          {PROP_KEYS.map((prop, i) => (
             <line
-              key={p.name}
+              key={prop}
               x1={40}
-              y1={p.rowY}
+              y1={ROWS[prop].rowY}
               x2={[260, 160, 110][i]}
-              y2={p.rowY}
+              y2={ROWS[prop].rowY}
               stroke={COLORS.line}
               strokeWidth={STROKE}
               strokeLinecap="round"
-              {...drawOn(progress(frame, CARD_DRAW + 14 + i * 5, 24, EASE_IN_OUT) * placeholder(i))}
+              {...drawOn(progress(frame, CARD_IN + 18 + i * 6, 28, EASE_IN_OUT) * placeholder(prop))}
             />
           ))}
         </svg>
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            top: -32,
-            fontFamily: MONO,
-            fontSize: 17,
-            color: COLORS.gray,
-            ...fadeUp(frame, CARD_DRAW + 16, 22, 8),
-          }}
-        >
-          {"<Card />"}
-        </div>
 
+        {flightsFor("title").map((f) => {
+          const { inP, out } = rowVisibility(frame, f);
+          return (
+            <div
+              key={f.value}
+              style={{
+                position: "absolute",
+                left: 40,
+                top: ROWS.title.rowY - 36,
+                fontFamily: INTER,
+                fontWeight: 500,
+                fontSize: 58,
+                letterSpacing: TRACKING,
+                lineHeight: 1.2,
+                color: COLORS.text,
+                opacity: inP * out,
+                translate: `0 ${(1 - inP) * 10 - (1 - out) * 10}px`,
+                filter: inP * out < 1 ? `blur(${(1 - inP * out) * 8}px)` : undefined,
+              }}
+            >
+              {stripQuotes(f.value)}
+            </div>
+          );
+        })}
         <div
           style={{
             position: "absolute",
             left: 40,
-            top: PROPS[0].rowY - 36,
-            fontFamily: INTER,
-            fontWeight: 500,
-            fontSize: 60,
-            letterSpacing: TRACKING,
-            lineHeight: 1.2,
-            color: COLORS.text,
-            ...fadeUp(frame, landFrame(0) - 2, 24, 10),
-          }}
-        >
-          Hello
-        </div>
-        <div
-          style={{
-            position: "absolute",
-            left: 40,
-            top: PROPS[1].rowY - 18,
+            top: ROWS.author.rowY - 18,
             fontFamily: INTER,
             fontWeight: 400,
             fontSize: 28,
             color: COLORS.gray,
-            opacity: row(1),
-            filter: row(1) < 1 ? `blur(${(1 - row(1)) * 8}px)` : undefined,
-            translate: `0 ${(1 - row(1)) * 10}px`,
+            ...fadeUp(frame, land(flightsFor("author")[0]) - 2, 24, 10),
           }}
         >
-          by Ada
+          by {stripQuotes(flightsFor("author")[0].value)}
         </div>
         <div
           style={{
             position: "absolute",
             left: 40,
-            top: PROPS[2].rowY - 15,
+            top: ROWS.likes.rowY - 15,
             fontFamily: MONO,
             fontSize: 24,
             color: COLORS.gray,
-            ...fadeUp(frame, landFrame(2) - 2, 22, 10),
+            ...fadeUp(frame, land(likes1) - 2, 22, 10),
           }}
         >
           <span style={{ color: COLORS.text }}>{likes}</span> likes
         </div>
+      </GlowBox>
+
+      <div
+        style={{
+          position: "absolute",
+          left: CARD.x,
+          top: CARD.y + CARD.h + 30,
+          fontFamily: MONO,
+          fontSize: 18,
+          color: COLORS.gray,
+          ...fadeUp(frame, SECOND_EXAMPLE_NOTE, 26, 8),
+        }}
+      >
+        same component · new props
       </div>
 
-      {/* Props travelling along their hairlines */}
-      {PROPS.map((p, i) => {
-        const start = FLIGHT_START + i * FLIGHT_GAP;
-        const t = progress(frame, start, FLIGHT_DURATION, EASE_IN_OUT);
-        const active = frame >= start && t < 1;
-        const [x, y] = cubicAt(p, t);
-        const arriving = interpolate(t, [0.55, 1], [1, 0], clamp);
+      {/* Prop pills: travel along their hairline and dock into the card */}
+      {FLIGHTS.map((f) => {
+        const w = pillWidth(f);
+        const [a, b, c, d] = flightPath(f);
+        const t = progress(frame, f.fly, FLIGHT_DURATION, EASE_IN_OUT);
+        const [cx, cy] = cubic(a, b, c, d, t);
+        // Accent only while travelling, handed back right after docking
+        const accent = interpolate(frame, [f.fly - 1, f.fly + 3, land(f), land(f) + UNACCENT], [0, 1, 1, 0], clamp);
+        // Undock as the replacement takes off
+        const next = replacement(f);
+        const undock = next ? 1 - progress(frame, next.fly, UNDOCK) : 1;
+        if (frame < f.appear || undock <= 0) return null;
+        const box = boxIn(frame, f.appear, 24);
         return (
-          <div
-            key={p.name}
+          <GlowBox
+            key={`${f.prop}-${f.value}`}
+            width={w}
+            height={PILL_H}
+            radius={PILL_H / 2}
+            draw={box.draw}
+            glow={box.glow}
+            accent={accent}
+            fill="rgba(10, 10, 10, 0.85)"
             style={{
-              position: "absolute",
-              left: x,
-              top: y,
-              translate: "0 -50%",
-              fontFamily: MONO,
-              fontWeight: 400,
-              fontSize: 24,
-              whiteSpace: "nowrap",
-              color: active ? COLORS.accent : COLORS.gray,
-              ...fadeUp(frame, PROPS_IN + i * 5, 24, 10),
-              ...(t > 0 ? { opacity: arriving, filter: `blur(${(1 - arriving) * 6}px)` } : {}),
+              left: cx - w / 2,
+              top: cy - PILL_H / 2,
+              opacity: undock,
+              filter: undock < 1 ? `blur(${(1 - undock) * 6}px)` : undefined,
             }}
           >
-            {p.name}
-            <span style={{ color: active ? COLORS.accent : COLORS.gray, opacity: 0.7 }}>=</span>
-            <span style={{ color: active ? COLORS.accent : COLORS.text }}>
-              {p.value}
-            </span>
-          </div>
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontFamily: MONO,
+                fontWeight: 400,
+                fontSize: 20,
+                whiteSpace: "nowrap",
+                color: interpolateColors(accent, [0, 1], [COLORS.gray, COLORS.accent]),
+                opacity: box.glow,
+              }}
+            >
+              {f.prop}=
+              <span style={{ color: interpolateColors(accent, [0, 1], [COLORS.text, COLORS.accent]) }}>{f.value}</span>
+            </div>
+          </GlowBox>
         );
       })}
     </SceneFrame>

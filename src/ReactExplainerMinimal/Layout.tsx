@@ -1,17 +1,18 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
+import { AmbientBoxes } from "./AmbientBoxes";
 import {
   CAMERA_PUSH,
   COLORS,
   EASE_IN_OUT,
   FADE_OUT_DURATION,
-  FADE_OUT_LEAD,
   INTER,
   MARGIN,
   MONO,
   STAGGER,
   TRACKING,
   clamp,
+  fadeOutEnd,
   fadeUp,
   progress,
 } from "./theme";
@@ -26,17 +27,22 @@ type SceneFrameProps = {
   readonly children: React.ReactNode;
 };
 
-/** Flat background, slow camera push-in, clean fade-out at the end */
+/**
+ * Slow camera push-in and a clean fade-out that completes before the next scene
+ * starts; content is unmounted once invisible so nothing can leak across a cut.
+ * With `background` (standalone previews) it also paints the flat background
+ * and ambient boxes that the main composition otherwise provides.
+ */
 export const SceneFrame: React.FC<SceneFrameProps> = ({ duration, background, fadeOut = true, pushEnd, children }) => {
   const frame = useCurrentFrame();
+  const end = fadeOutEnd(duration);
   const out = fadeOut
-    ? interpolate(frame, [duration - FADE_OUT_LEAD, duration - FADE_OUT_LEAD + FADE_OUT_DURATION], [1, 0], {
-        ...clamp,
-        easing: EASE_IN_OUT,
-      })
+    ? interpolate(frame, [end - FADE_OUT_DURATION, end], [1, 0], { ...clamp, easing: EASE_IN_OUT })
     : 1;
   return (
     <AbsoluteFill style={{ backgroundColor: background ? COLORS.bg : undefined }}>
+      {background && <AmbientBoxes frame={frame} />}
+      {out > 0 && (
       <AbsoluteFill
         style={{
           scale: String(interpolate(frame, [0, pushEnd ?? duration], [1, CAMERA_PUSH], { ...clamp, easing: EASE_IN_OUT })),
@@ -46,6 +52,7 @@ export const SceneFrame: React.FC<SceneFrameProps> = ({ duration, background, fa
       >
         {children}
       </AbsoluteFill>
+      )}
     </AbsoluteFill>
   );
 };
