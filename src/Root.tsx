@@ -16,6 +16,7 @@ import { ReactExplainerMinimal } from "./ReactExplainerMinimal/ReactExplainerMin
 import { StateScene as MinimalStateScene } from "./ReactExplainerMinimal/StateScene";
 import { VirtualDomScene as MinimalVirtualDomScene } from "./ReactExplainerMinimal/VirtualDomScene";
 import { SCENES as MINIMAL_SCENES, TOTAL_FRAMES as MINIMAL_TOTAL_FRAMES } from "./ReactExplainerMinimal/theme";
+import { BRAND_DURATION, LogoMark, RepoBanner, SocialPreview } from "./Branding/Branding";
 import { Logo } from "./HelloWorld/Logo";
 import { Title } from "./HelloWorld/Title";
 
@@ -202,6 +203,12 @@ export const RemotionRoot: React.FC = () => {
           height={1080}
           defaultProps={{ background: true }}
         />
+      </Folder>
+      <Folder name="Branding">
+        {/* Render the last frame: npx remotion still RepoBanner media/banner.png --frame=89 */}
+        <Composition id="RepoBanner" component={RepoBanner} durationInFrames={BRAND_DURATION} fps={30} width={1280} height={400} />
+        <Composition id="SocialPreview" component={SocialPreview} durationInFrames={BRAND_DURATION} fps={30} width={1280} height={640} />
+        <Composition id="LogoMark" component={LogoMark} durationInFrames={BRAND_DURATION} fps={30} width={256} height={256} />
       </Folder>
     </>
   );

@@ -1,9 +1,12 @@
 {
-  "name": "my-video",
+  "name": "prompt-to-motion",
   "version": "1.0.0",
-  "description": "My Remotion video",
-  "repository": {},
-  "license": "UNLICENSED",
+  "description": "Motion graphics and explainer videos built entirely in code — Remotion + Claude Code",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Manish-D12/prompt-to-motion.git"
+  },
+  "license": "MIT",
   "private": true,
   "dependencies": {
     "@remotion/cli": "4.0.534",
@@ -28,6 +31,8 @@
     "dev": "remotion studio",
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
-    "lint": "eslint src && tsc"
+    "lint": "eslint src && tsc",
+    "voiceover": "node scripts/voiceover.mjs",
+    "sync-voice": "node scripts/sync-voice.mjs"
   }
 }
