@@ -6,6 +6,10 @@ dist
 # Ignore the output video from Git but not videos you import into src/.
 out
 
+# Listing-reel source media: client photos and licensed music stay local.
+listing_a/
+music/
+
 # Agent tooling: the skill source mirror and per-user Claude settings
 .agents/
 .claude/settings.local.json
